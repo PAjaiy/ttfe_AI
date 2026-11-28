@@ -1,3 +1,156 @@
-import heuristics
+from dataclasses import dataclass, field
+import random
+import game
+import simple_ai
 
-# class GeneticOptimizer:
+@dataclass
+class GeneticOptimizer:
+    board_size: int = 4
+
+    generation: int = 1
+    parameter_count: int = 3
+
+    population_size: int = 30
+    elites_size: int = 2
+    tournament_size: int = 3
+
+    census_iteration_count: int = 5
+
+    mutation_chance: float = 0.2
+    max_mutation: float = 0.1
+
+    best_individual: tuple = field(init=False)
+    best_score: int = field(init=False)
+    average_score: int = field(init=False)
+
+    population: list = field(init=False)
+    fitness_census: list = field(init=False)
+    board_config: game.BoardConfig = field(init=False)
+    environment: game.GameEnvironment = field(init=False)
+
+    def __post_init__(self):
+        self.board_config = game.BoardConfig(size=self.board_size)
+        self.environment = game.GameEnvironment(board_config=self.board_config)
+        self.population = self.create_population()
+        self.update_stats()
+        
+    def create_individual(self):
+        individual = ()
+        for i in range(self.parameter_count):
+            individual += (random.random(),)
+        return individual
+
+    def create_population(self):
+        population = []
+        for _ in range(self.population_size):
+            population.append(self.create_individual())
+        return population
+
+    def update_stats(self):
+        self.fitness_census = self.create_fitness_census()
+        test_key = lambda x: self.fitness_census[x][0]
+        self.population.sort(key=test_key)
+        
+        self.best_individual = self.population[-1]
+        self.best_score = self.fitness_census[self.best_individual][0]
+
+    def test_fitness(self, individual, testing_size):
+        individual_ai = simple_ai.HeuristicsAI(self.environment, *individual)
+        total_score = 0
+        highest_score = 0
+
+        for _ in range(testing_size):
+            current_hash = self.environment.reset()
+
+            while True:
+                current_action = individual_ai.choose_action(current_hash)
+                if current_action is None: break
+                current_hash, reward = individual_ai.step(current_action)
+            
+            total_score += self.environment.score
+
+            if self.environment.score > highest_score:
+                highest_score = self.environment.score
+        
+        average_score = total_score / testing_size
+        return (average_score, highest_score)
+
+    def create_fitness_census(self):
+        fitness_record = {}
+        record_count = 0
+
+        total_score = 0
+
+        print("Starting census...")
+        for individual in self.population:
+            record = self.test_fitness(individual, self.census_iteration_count)
+
+            total_score += record[0]
+
+            fitness_record[individual] = record
+            record_count += 1
+            print("Individuals evaluated:", record_count)
+
+        self.average_score = total_score / self.population_size
+        
+        print("Census completed.")
+        return fitness_record
+
+    def choose_parent(self):
+        best_parent_score = 0
+        best_parent = ()
+
+        for _ in range(self.tournament_size):
+            competitor = random.choice(self.population)
+            
+            test_results = self.fitness_census[competitor]
+            average_score = test_results[0]
+
+            if average_score > best_parent_score:
+                best_parent_score = average_score
+                best_parent = competitor
+        
+        return best_parent
+
+    def create_child(self):
+        parent_1 = self.choose_parent()
+        parent_2 = self.choose_parent()
+        child = ()
+
+        for i in range(self.parameter_count):
+            parameter = random.choice((parent_1[i], parent_2[i]))
+            child += (parameter,)
+        
+        return self.mutate_child(child)
+    
+    def mutate_child(self, child):
+        mutated_child = ()
+        
+        for i in range(self.parameter_count):
+            if random.random() < self.mutation_chance:
+                mutation_scale = 1 + (2 * random.random() - 1) * self.max_mutation
+                mutated_parameter = min(1, child[i] * mutation_scale)
+                mutated_child += (mutated_parameter,)
+            else:
+                mutated_child += (child[i],)
+        
+        return mutated_child
+
+    def create_next_generation(self):
+        new_population = self.population[-self.elites_size:].copy()
+
+        for _ in range(self.population_size - self.elites_size):
+            new_population.append(self.create_child())
+
+        self.population = new_population
+        self.update_stats()
+
+        self.generation += 1
+
+    def analyze_population(self):
+        print("-" * 50)
+        print(f"RESULTS FOR GENERATION {self.generation}:")
+        print(f"Average score per individual: {self.average_score}")
+        print(f"Best score in generation: {self.best_score}")
+        print(f"Best individual in the generation: {self.best_individual}")
+        print("-" * 50)

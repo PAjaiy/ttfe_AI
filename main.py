@@ -3,12 +3,9 @@ import time
 import pygame
 import game
 import genetics
-import heuristics
+import simple_ai
 
-BOARD_SIZE = 5
-
-board_config = game.BoardConfig(size=BOARD_SIZE)
-environment = game.GameEnvironment(board_config=board_config)
+BOARD_SIZE = 4
 
 # NOTE: any size works, but pass a 5x5 or more at your own risk 
 
@@ -39,97 +36,124 @@ for i in range(len(ai_list)):
     print(f"{i+1}. {ai_list[i]}")
 
 choice_int = safe_int_input(f"Enter a choice (1 - {len(ai_list)}): ", len(ai_list))
-iteration_count = safe_int_input(f"Enter the iteration count (1-500): ", 500)
+
+def evaluate_ai(ttfe_ai, iteration_count):
+    total_moves = 0
+    total_score = 0
+    highest_score = 0
+    total_highest_tile = 0
+    highest_tile = 0
+
+    best_history = []
+
+    start = time.perf_counter()
+
+    for iteration_index in range(iteration_count):
+        current_hash = ttfe_ai.environment.reset()
+        history = [(current_hash, ttfe_ai.environment.score)]
+
+        while True:
+            current_action = ttfe_ai.choose_action(current_hash)
+            if current_action is None: break
+
+            current_hash, reward = ttfe_ai.step(current_action)
+            history.append((current_hash, ttfe_ai.environment.score))
+            total_moves += 1
+        
+        total_score += ttfe_ai.environment.score
+
+        if ttfe_ai.environment.score > highest_score:
+            highest_score = ttfe_ai.environment.score
+            best_history = history.copy()
+        
+        total_highest_tile += 1 << ttfe_ai.environment.get_highest_tile()
+        highest_tile = max(highest_tile, 1 << ttfe_ai.environment.get_highest_tile())
+        print(f"iteration {iteration_index+1} done!")
+
+    end = time.perf_counter()
+
+    print("-------------------------RESULTS-------------------------")
+    print("iterations done:", iteration_count)
+    print("time taken per game (in seconds):", round((end-start) / iteration_count, 2))
+    print("time taken per move (in ms):", round(1000 * (end-start) / total_moves, 2))
+    print("average moves lasted:", round(total_moves / iteration_count, 2))
+    print("average score:", round(total_score / iteration_count, 2))
+    print("average highest tile per game:", round(total_highest_tile / iteration_count, 2))
+    print("highest score:", highest_score)
+    print("highest tile reached:", highest_tile)
+    print("---------------------------------------------------------")
+
+    option = input("do you want to see the best play? (enter Q/q to exit)\n")
+    if option.lower() != "q":
+        pygame.init()
+
+        screen_width = 600
+        screen_height = 800
+        screen = pygame.display.set_mode((screen_width, screen_height))
+
+        game_object = game.Game(board_config=game.BoardConfig(size=BOARD_SIZE))
+        clock = pygame.time.Clock()
+
+        for hash, score in best_history:
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    pygame.quit()
+                    exit()
+
+            game_object.hash = hash
+
+            screen.fill(graphics.CERAMIC)
+            game_object.draw_game(screen, score)
+
+            pygame.display.flip()
+
+            clock.tick(2)
+
+        pygame.quit()
 
 match choice_int:
     case 1:
-        ttfe_ai = heuristics.RandomAI(environment)
+        board_config = game.BoardConfig(size=BOARD_SIZE)
+        environment = game.GameEnvironment(board_config=board_config)
+        iteration_count = safe_int_input(f"Enter the iteration count (1 - 500): ", 500)
+        ttfe_ai = simple_ai.RandomAI(environment)
+        evaluate_ai(ttfe_ai)
     case 2:
         w1 = safe_float_input("Enter the weight given for empty space (0.0 - 1.0): ", 0, 1)
         w2 = safe_float_input("Enter the weight given for monotonicity (0.0 - 1.0): ", 0, 1)
         w3 = safe_float_input("Enter the weight given for smoothness (0.0 - 1.0): ", 0, 1)
-        ttfe_ai = heuristics.HeuristicsAI(environment, w1, w2, w3)
+
+        board_config = game.BoardConfig(size=BOARD_SIZE)
+        environment = game.GameEnvironment(board_config=board_config)
+        ttfe_ai = simple_ai.HeuristicsAI(environment, w1, w2, w3)
+        evaluate_ai(ttfe_ai)
     case 3:
         w1 = safe_float_input("Enter the weight given for empty space (0.0 - 1.0): ", 0, 1)
         w2 = safe_float_input("Enter the weight given for monotonicity (0.0 - 1.0): ", 0, 1)
         w3 = safe_float_input("Enter the weight given for smoothness (0.0 - 1.0): ", 0, 1)
         depth = safe_int_input("Enter the search depth (1 or 2): ", 2)
-        ttfe_ai = heuristics.ExpectiMaxAI(environment, w1, w2, w3, depth = depth)
+
+        board_config = game.BoardConfig(size=BOARD_SIZE)
+        environment = game.GameEnvironment(board_config=board_config)
+        ttfe_ai = simple_ai.ExpectiMaxAI(environment, w1, w2, w3, depth = depth)
+        evaluate_ai(ttfe_ai)
     case 4:
-        raise ValueError("work in progress")
+        population_size = safe_int_input("Enter population size (1 - 1000): ", 1000)
+        elites_size = safe_int_input(f"Enter size of the elites (1 - {population_size}): ", population_size)
+        tournament_size = safe_int_input(f"Enter size of each tournament (1 - {population_size}): ", population_size)
+        census_iteration_count = safe_int_input("Enter number of iterations taken in each census (1 - 500): ", 500)
+        evolution_count = safe_int_input("Enter number of evolutions (1 - 100): ", 100)
+
+        genetic_optim = genetics.GeneticOptimizer(
+            population_size = population_size,
+            elites_size = elites_size,
+            tournament_size = tournament_size,
+            census_iteration_count = census_iteration_count
+        )
+        genetic_optim.analyze_population()
+
+        for _ in range(evolution_count):
+            genetic_optim.create_next_generation()
+            genetic_optim.analyze_population()
     case _:
         raise ValueError("Something went wrong with the input.")
-
-total_moves = 0
-total_score = 0
-total_time = 0
-highest_score = 0
-total_highest_tile = 0
-highest_tile = 0
-
-best_history = []
-
-start = time.perf_counter()
-
-for iteration_index in range(iteration_count):
-    current_hash = environment.reset()
-    history = [(current_hash, environment.score)]
-
-    while True:
-        current_action = ttfe_ai.choose_action(current_hash)
-        if current_action is None: break
-
-        current_hash, reward = ttfe_ai.step(current_action)
-        history.append((current_hash, environment.score))
-        total_moves += 1
-    
-    total_score += environment.score
-
-    if environment.score > highest_score:
-        highest_score = environment.score
-        best_history = history.copy()
-    
-    total_highest_tile += 1 << environment.get_highest_tile()
-    highest_tile = max(highest_tile, 1 << environment.get_highest_tile())
-    print(f"iteration {iteration_index+1} done!")
-
-end = time.perf_counter()
-
-print("-------------------------RESULTS-------------------------")
-print("iterations done:", iteration_count)
-print("time taken per game (in seconds):", round((end-start) / iteration_count, 2))
-print("time taken per move (in ms):", round(1000 * (end-start) / total_moves, 2))
-print("average moves lasted:", total_moves / iteration_count)
-print("average score:", total_score / iteration_count)
-print("average highest tile per game:", total_highest_tile / iteration_count)
-print("highest score:", highest_score)
-print("highest tile reached:", highest_tile)
-print("---------------------------------------------------------")
-
-option = input("do you want to see the best play? (enter Q/q to exit)\n")
-if option.lower() != "q":
-    pygame.init()
-
-    screen_width = 600
-    screen_height = 800
-    screen = pygame.display.set_mode((screen_width, screen_height))
-
-    game_object = game.Game(board_config=game.BoardConfig(size=BOARD_SIZE))
-    clock = pygame.time.Clock()
-
-    for hash, score in best_history:
-        for event in pygame.event.get():
-            if event.type == pygame.QUIT:
-                pygame.quit()
-                exit()
-
-        game_object.hash = hash
-
-        screen.fill(graphics.CERAMIC)
-        game_object.draw_game(screen, score)
-
-        pygame.display.flip()
-
-        clock.tick(2)
-
-    pygame.quit()
