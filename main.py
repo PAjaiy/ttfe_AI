@@ -44,6 +44,10 @@ def evaluate_ai(ttfe_ai, iteration_count):
     total_highest_tile = 0
     highest_tile = 0
 
+    reached_1024 = 0
+    reached_2048 = 0
+    reached_4096 = 0
+
     best_history = []
 
     start = time.perf_counter()
@@ -68,19 +72,27 @@ def evaluate_ai(ttfe_ai, iteration_count):
         
         total_highest_tile += 1 << ttfe_ai.environment.get_highest_tile()
         highest_tile = max(highest_tile, 1 << ttfe_ai.environment.get_highest_tile())
+
+        if highest_tile >= 1024: reached_1024 += 1
+        if highest_tile >= 2048: reached_2048 += 1
+        if highest_tile >= 4096: reached_4096 += 1
+
         print(f"iteration {iteration_index+1} done!")
 
     end = time.perf_counter()
 
     print("-------------------------RESULTS-------------------------")
     print("iterations done:", iteration_count)
-    print("time taken per game (in seconds):", round((end-start) / iteration_count, 2))
+    print("\ntime taken per game (in seconds):", round((end-start) / iteration_count, 2))
     print("time taken per move (in ms):", round(1000 * (end-start) / total_moves, 2))
-    print("average moves lasted:", round(total_moves / iteration_count, 2))
+    print("\naverage moves lasted:", round(total_moves / iteration_count, 2))
     print("average score:", round(total_score / iteration_count, 2))
     print("average highest tile per game:", round(total_highest_tile / iteration_count, 2))
-    print("highest score:", highest_score)
+    print("\nhighest score:", highest_score)
     print("highest tile reached:", highest_tile)
+    print("\npercent of games with a 1024:", round(reached_1024 * 100 / iteration_count, 2))
+    print("percent of games with a 2048:", round(reached_2048 * 100 / iteration_count, 2))
+    print("percent of games with a 4096:", round(reached_4096 * 100 / iteration_count, 2))
     print("---------------------------------------------------------")
 
     option = input("Do you want to see the best play? (enter Q/q to exit)\n")

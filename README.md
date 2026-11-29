@@ -22,6 +22,7 @@ This project is still in progress, with possible inclusion of some more AI modes
 
 - Python 3
 - Pygame-CE
+- Matplotlib
 
 Install the dependency with:
 

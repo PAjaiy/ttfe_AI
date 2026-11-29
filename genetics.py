@@ -161,16 +161,21 @@ class GeneticOptimizer:
     
     def mutate_child(self, child):
         mutated_child = ()
+        mutated_sum = 0
         
         for i in range(self.parameter_count):
             if random.random() < self.mutation_chance:
-                mutation_scale = 1 + (2 * random.random() - 1) * self.max_mutation
-                mutated_parameter = min(1, child[i] * mutation_scale)
-                mutated_child += (mutated_parameter,)
+                mutation_scale = (2 * random.random() - 1) * self.max_mutation
+
+                mutated_parameter = child[i] + mutation_scale
+                mutated_parameter = max(0, min(1, mutated_parameter))
             else:
-                mutated_child += (child[i],)
+                mutated_parameter = child[i]
+
+            mutated_sum += mutated_parameter
+            mutated_child += (mutated_parameter,)
         
-        return mutated_child
+        return tuple(x / mutated_sum for x in mutated_child)
 
     def create_next_generation(self):
         new_population = self.population[-self.elites_size:].copy()
