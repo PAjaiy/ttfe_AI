@@ -6,16 +6,17 @@ This project is still in progress, with possible inclusion of some more AI modes
 ## Features
 
 - 2048 game mechanics and GUI, built with pygame
-- three AI modes: random, raw heuristics, and expectimax-based
+- four AI modes: random, raw heuristics, expectimax and genetic optimization
 - final results for every batch of games played by the AI, along with a visual of the best game played
+- easy-to-use and error-proof AI mode selection interface
 
 ## Implementation / Usage
 
 - run graphics.py as the main program to play 2048; press R to reset a game and the arrow keys to make moves
+- run main.py as the main program to make the AI play a batch of 2048 games; input required options in the command line
+- simple_ai.py contains all the simple AI classes, each containing a function choose_action()
+- genetics.py contains the class GeneticOptimizer, which handles genetic optimization
 - game.py contains all the necessary game-initiating classes
-- ai.py contains all the necessary AI classes, each containing a function choose_action()
-- run main.py as the main program to make the AI play a batch of 2048 games; make sure to toggle the comments to choose
-an AI mode, and to edit iteration_count to change the batch size
 
 ## Requirements
 
