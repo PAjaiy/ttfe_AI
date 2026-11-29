@@ -155,6 +155,7 @@ match choice_int:
 
         environment, iteration_count = initialize_game()
         ttfe_ai = simple_ai.ExpectiMaxAI(environment, w1, w2, w3, depth = depth)
+
         evaluate_ai(ttfe_ai, iteration_count)
     
     case 4:

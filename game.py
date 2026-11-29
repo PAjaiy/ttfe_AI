@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from functools import lru_cache
 import random
 import pygame
 
@@ -101,6 +102,94 @@ class Board:
             tile_color = TILE_COLORS.get(tile_number, (60, 50, 50))
             self.draw_cell(left, top, tile_row, tile_column, tile_color, surface, tile_number)
 
+def get_row(hash, row_index, n):
+    shift = 5 * n * row_index
+    return tuple((hash >> (shift + 5 * col_index)) & 31 for col_index in range(n))
+
+def set_row(hash, row_index, row, n):
+    row_shift = 5 * n * row_index
+    row_hash = sum(tile << (5 * col_index) for col_index, tile in enumerate(row))
+    mask = ((1 << (5 * n)) - 1) << row_shift
+    return (hash & ~mask) | (row_hash << row_shift)
+
+def get_column(hash, col_index, n):
+    return tuple((hash >> (5 * (n * row_index + col_index))) & 31 for row_index in range(n))
+
+def set_column(hash, col_index, column, n):
+    mask = 0
+    column_hash = 0
+    for row_index in range(n):
+        i = n * row_index + col_index
+        mask |= 31 << (5 * i)
+        column_hash |= column[row_index] << (5 * i)
+    return (hash & ~mask) | column_hash
+
+@lru_cache(maxsize=None)
+def merge(tiles):
+    merged = []
+    score_gained = 0
+
+    i = 0
+    while i < len(tiles):
+        if i + 1 < len(tiles) and tiles[i] == tiles[i+1]:
+            merged.append(tiles[i]+1)
+            score_gained +=  2**(tiles[i]+1)
+            i += 2
+        else:
+            merged.append(tiles[i])
+            i += 1
+
+    return tuple(merged), score_gained
+
+@lru_cache(maxsize=None)
+def process_line(line, fill_right):
+    tiles = tuple(x for x in line if x != 0)
+
+    new_line, reward = merge(tiles)
+    zero_list = (0,) * (len(line) - len(new_line))
+    new_line = tuple(new_line)
+
+    if fill_right:
+        new_line = new_line + zero_list
+    else:
+        new_line = zero_list + new_line
+
+    return new_line, reward
+
+def move_cached(action, hash, n):
+    reward = 0
+    
+    match action:
+        case "LEFT" | "RIGHT":
+            for i in range(n):
+                current_row = get_row(hash, i, n)
+                new_row, row_reward = process_line(current_row, action == "LEFT")
+
+                hash = set_row(hash, i, new_row, n)
+                reward += row_reward
+        
+        case "UP" | "DOWN":
+            for i in range(n):
+                current_column = get_column(hash, i, n)
+                new_column, col_reward = process_line(current_column, action == "UP")
+
+                hash = set_column(hash, i, new_column, n)
+                reward += col_reward
+
+    return hash, reward
+
+def get_valid_moves_cached(hash, n):
+    actions = ("LEFT", "RIGHT", "UP", "DOWN")
+    valid_moves = []
+
+    for action in actions:
+        new_hash, reward = move_cached(action, hash, n)
+
+        if new_hash != hash:
+            valid_moves.append((action, new_hash, reward))
+
+    return tuple(valid_moves)
+    
 @dataclass
 class GameEnvironment:
     board_config: BoardConfig = field(default_factory=BoardConfig)
@@ -160,145 +249,38 @@ class GameEnvironment:
 
     def decode_grid(self, hash):
         grid = []
-        for i in range(self.board_config.size):
+        n = self.board_config.size
+        for i in range(n):
             row = []
-            for j in range(self.board_config.size):
+            for j in range(n):
                 value = hash & 31
                 row.append(1 << value if value else 0)
                 hash >>= 5
             grid.append(row)
         return grid
 
-    def get_row(self, hash, row_index):
-        row = []
-        for col_index in range(self.board_config.size):
-            i = self.board_config.size * row_index + col_index
-            row.append((hash >> (5 * i)) & 31)
-        return row
-    
-    def set_row(self, hash, row_index, row):
-        for col_index in range(self.board_config.size):
-            i = self.board_config.size * row_index + col_index
-            mask = 31 << (5 * i)
-            hash = (hash & ~mask) | (row[col_index] << (5 * i))
-        return hash
-
-    def get_column(self, hash, col_index):
-        column = []
-        for row_index in range(self.board_config.size):
-            i = self.board_config.size * row_index + col_index
-            column.append((hash >> (5 * i)) & 31)
-        return column
-    
-    def set_column(self, hash, col_index, column):
-        for row_index in range(self.board_config.size):
-            i = self.board_config.size * row_index + col_index
-            mask = 31 << (5 * i)
-            hash = (hash & ~mask) | (column[row_index] << (5 * i))
-        return hash
-
-    def merge_left(self, row):
-        tiles = [x for x in row if x != 0]
-        merged = []
-        score_gained = 0
-
-        i = 0
-        while i < len(tiles):
-            if i + 1 < len(tiles) and tiles[i] == tiles[i+1]:
-                merged.append(tiles[i]+1)
-                score_gained +=  2**(tiles[i]+1)
-                i += 2
-            else:
-                merged.append(tiles[i])
-                i += 1
-        
-        new_row = merged + [0] * (len(row) - len(merged))
-        return new_row, score_gained
-
-    def merge_left_rows(self, hash):
-        score_gained = 0
-
-        for i in range(self.board_config.size):
-            current_row = self.get_row(hash, i)
-            new_row, reward = self.merge_left(current_row)
-            hash = self.set_row(hash, i, new_row)
-            score_gained += reward
-
-        return hash, score_gained
-
-    def merge_right_rows(self, hash):
-        score_gained = 0
-
-        for i in range(self.board_config.size):
-            current_row = self.get_row(hash, i)[::-1]
-            new_row, reward = self.merge_left(current_row)
-            hash = self.set_row(hash, i, new_row[::-1])
-            score_gained += reward
-
-        return hash, score_gained
-
-    def merge_up_rows(self, hash):
-        score_gained = 0
-
-        for i in range(self.board_config.size):
-            current_column = self.get_column(hash, i)
-            new_column, reward = self.merge_left(current_column)
-            hash = self.set_column(hash, i, new_column)
-            score_gained += reward
-
-        return hash, score_gained
-
-    def merge_down_rows(self, hash):
-        score_gained = 0
-
-        for i in range(self.board_config.size):
-            current_column = self.get_column(hash, i)[::-1]
-            new_column, reward = self.merge_left(current_column)
-            hash = self.set_column(hash, i, new_column[::-1])
-            score_gained += reward
-
-        return hash, score_gained
-
     def get_valid_moves(self, hash):
-        actions = ["LEFT", "RIGHT", "UP", "DOWN"]
-        valid_moves = []
-
-        for action in actions:
-            new_hash, reward = self.move(action, hash)
-
-            if new_hash != hash:
-                valid_moves.append((action, new_hash, reward))
-
-        return valid_moves
-
+        return get_valid_moves_cached(hash, self.board_config.size)
+    
     def move(self, action, hash):
-        match action:
-            case "LEFT":
-                hash, reward = self.merge_left_rows(hash)
-            case "RIGHT":
-                hash, reward = self.merge_right_rows(hash)
-            case "UP":
-                hash, reward = self.merge_up_rows(hash)
-            case "DOWN":
-                hash, reward = self.merge_down_rows(hash)
-
-        return hash, reward
+        return move_cached(action, hash, self.board_config.size)
     
     def is_game_over(self, hash):
-        for i in range(self.board_config.size ** 2):
+        n = self.board_config.size
+        for i in range(n ** 2):
             if ((hash >> (5 * i)) & 31) == 0:
                 return False
 
-        for row_index in range(self.board_config.size):
-            for col_index in range(self.board_config.size - 1):
-                i = self.board_config.size * row_index + col_index
+        for row_index in range(n):
+            for col_index in range(n - 1):
+                i = n * row_index + col_index
                 a = (hash >> (5 * i)) & 31
                 b = (hash >> (5 * (i + 1))) & 31
                 if a == b: return False
 
-        for row_index in range(self.board_config.size - 1):
-            for col_index in range(self.board_config.size):
-                i = self.board_config.size * row_index + col_index
+        for row_index in range(n - 1):
+            for col_index in range(n):
+                i = n * row_index + col_index
                 a = (hash >> (5 * i)) & 31
                 b = (hash >> (5 * (i + 4))) & 31
                 if a == b: return False

@@ -121,6 +121,8 @@ class ExpectiMaxAI(HeuristicsAI):
         self.depth = depth
         
     def chance_node(self, hash, depth):
+        if depth == 0: return self.evaluate(hash)
+        
         size = self.environment.board_config.size
         empty_coords = []
         
