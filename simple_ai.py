@@ -20,17 +20,19 @@ class RandomAI:
         return self.environment.get_state(), reward
 
 class HeuristicsAI:
-    def __init__(self, environment, w1 = 1, w2 = 0.1, w3 = 0.015):
+    def __init__(self, environment, w1 = 1, w2 = 0.1, w3 = 0.015, w4 = 0.1):
         self.environment = environment
         self.w1 = w1
         self.w2 = w2
         self.w3 = w3
+        self.w4 = w4
 
     @lru_cache(maxsize=100000)
     def calculate_penalties(self, hash):
         size = self.environment.board_config.size
         monotonic_penalty = 0
         smooth_penalty = 0
+        merge_penalty = 0
 
         for i in range(size):
             row_asc = 0
@@ -38,34 +40,45 @@ class HeuristicsAI:
             col_asc = 0
             col_desc = 0
 
-            for j in range(size - 1):
-                a_index = size * i + j
-                c_index = size * j + i
-                a = (hash >> (5 * a_index)) & 31
-                b = (hash >> (5 * (a_index + 1))) & 31
-                c = (hash >> (5 * c_index)) & 31
-                d = (hash >> (5 * (c_index + size))) & 31
+            last_row_num = -1
+            last_col_num = -1
 
-                if a > b:
-                    row_asc += a - b
-                else:
-                    row_desc += b - a
+            for j in range(size):
+                row_index = size * i + j
+                col_index = size * j + i
 
-                if c > d:
-                    col_asc += c - d
-                else:
-                    col_desc += d - c
+                row_num = (hash >> (5 * row_index)) & 31
+                col_num = (hash >> (5 * col_index)) & 31
+
+                if last_row_num != -1:
+                    
+                    if last_row_num > row_num:
+                        row_asc += last_row_num - row_num
+                    else:
+                        row_desc += row_num - last_row_num
+
+                    if last_row_num != 0 and row_num != 0:
+                        smooth_penalty -= abs(last_row_num - row_num)
+                        if last_row_num == row_num: merge_penalty += row_num
                 
-                if a != 0 and b != 0:
-                    smooth_penalty -= abs(a - b)
+                if last_col_num != -1:
+                    
+                    if last_col_num > col_num:
+                        col_asc += last_col_num - col_num
+                    else:
+                        col_desc += col_num - last_col_num
 
-                if c != 0 and d != 0:
-                    smooth_penalty -= abs(c - d)
+                    if last_col_num != 0 and col_num != 0:
+                        smooth_penalty -= abs(last_col_num - col_num)
+                        if last_col_num == col_num: merge_penalty += col_num
+
+                last_row_num = row_num
+                last_col_num = col_num
             
             monotonic_penalty -= min(row_asc, row_desc)
             monotonic_penalty -= min(col_asc, col_desc)
 
-        return monotonic_penalty, smooth_penalty
+        return monotonic_penalty, smooth_penalty, merge_penalty
 
     def evaluate(self, hash):
         size = self.environment.board_config.size
@@ -76,8 +89,8 @@ class HeuristicsAI:
             if tile == 0: empty_count += 1
         
         p1 = empty_count
-        p2, p3 = self.calculate_penalties(hash)
-        return p1 * self.w1 + p2 * self.w2 + p3 * self.w3
+        p2, p3, p4 = self.calculate_penalties(hash)
+        return p1 * self.w1 + p2 * self.w2 + p3 * self.w3 + p4 * self.w4
 
     def choose_action(self, hash):
         valid_moves = self.environment.get_valid_moves(hash)
@@ -103,8 +116,8 @@ class HeuristicsAI:
         return self.environment.get_state(), reward
     
 class ExpectiMaxAI(HeuristicsAI):
-    def __init__(self, environment, w1=1, w2=0.1, w3=0.015, depth=3):
-        super().__init__(environment, w1, w2, w3)
+    def __init__(self, environment, w1 = 1, w2 = 0.1, w3 = 0.015, w4 = 0.1, depth = 2):
+        super().__init__(environment, w1, w2, w3, w4)
         self.depth = depth
         
     def chance_node(self, hash, depth):

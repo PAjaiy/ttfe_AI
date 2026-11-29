@@ -8,7 +8,7 @@ class GeneticOptimizer:
     board_size: int = 4
 
     generation: int = 1
-    parameter_count: int = 3
+    parameter_count: int = 4
 
     population_size: int = 30
     elites_size: int = 2
