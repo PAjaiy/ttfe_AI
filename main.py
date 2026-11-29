@@ -1,3 +1,4 @@
+from matplotlib import pyplot as plt
 import graphics
 import time
 import pygame
@@ -161,6 +162,21 @@ match choice_int:
             genetic_optim.create_next_generation()
             genetic_optim.analyze_population()
 
+        option = input("Do you want to see a plot of the average statistics? (enter Q/q to skip)\n")
+        if option.lower() != "q":
+            generations = range(1, genetic_optim.generation + 1)
+
+            plt.figure(figsize=(10, 6))
+            plt.plot(generations, genetic_optim.best_scores, label="Best score", marker="o")
+            plt.plot(generations, genetic_optim.average_scores, label="Average score", marker="o")
+
+            plt.xlabel("Generation")
+            plt.xticks(generations)
+            plt.legend()
+            plt.grid(True)
+            plt.tight_layout()
+            plt.show()
+                
         option = input("Do you want to see the best AI's evaluation? (enter Q/q to skip)\n")
         if option.lower() != "q":
             environment, iteration_count = initialize_game()

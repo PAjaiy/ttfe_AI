@@ -23,6 +23,9 @@ class GeneticOptimizer:
     best_score: int = field(init=False)
     average_score: int = field(init=False)
 
+    best_scores: list = field(init=False)
+    average_scores: list = field(init=False)
+
     seeds: list = field(init=False)
     population: list = field(init=False)
     fitness_census: list = field(init=False)
@@ -31,6 +34,8 @@ class GeneticOptimizer:
 
     def __post_init__(self):
         self.seeds = [10]
+        self.best_scores = []
+        self.average_scores = []
         self.board_config = game.BoardConfig(size=self.board_size)
         self.environment = game.GameEnvironment(board_config=self.board_config)
         self.population = self.create_population()
@@ -61,6 +66,9 @@ class GeneticOptimizer:
         
         self.best_individual = self.population[-1]
         self.best_score = self.fitness_census[self.best_individual][0]
+
+        self.best_scores.append(self.best_score)
+        self.average_scores.append(self.average_score)
 
     def test_fitness(self, individual, testing_size):
         individual_ai = simple_ai.HeuristicsAI(self.environment, *individual)
@@ -94,9 +102,14 @@ class GeneticOptimizer:
         fitness_record = {}
         record_count = 0
 
+        loading_marks = 0
+        total_loading_marks = 25
+
         total_score = 0
 
         print("Starting census...")
+        print(f"/{"-" * total_loading_marks}\\\n|", end = "")
+
         for individual in self.population:
             record = self.test_fitness(individual, self.census_iteration_count)
 
@@ -104,10 +117,18 @@ class GeneticOptimizer:
 
             fitness_record[individual] = record
             record_count += 1
-            print("Individuals evaluated:", record_count)
+
+            record_ratio = record_count / self.population_size
+            current_loading_marks = round(total_loading_marks * record_ratio)
+
+            if current_loading_marks > loading_marks:
+                extra_marks = current_loading_marks - loading_marks
+                loading_marks = current_loading_marks
+                print("#" * extra_marks, end = "", flush = True)
 
         self.average_score = total_score / self.population_size
-        
+
+        print(f"|\n\\{"-" * total_loading_marks}/")
         print("Census completed.")
         return fitness_record
 
