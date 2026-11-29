@@ -104,11 +104,14 @@ class Board:
 @dataclass
 class GameEnvironment:
     board_config: BoardConfig = field(default_factory=BoardConfig)
+    rng: random.Random = field(init=False)
+
     hash: int = field(init=False)
     score: int = field(init=False)
     highest_tile: int = field(init=False)
 
     def __post_init__(self):
+        self.rng = random.Random()
         self.reset()
 
     def get_state(self):
@@ -129,9 +132,9 @@ class GameEnvironment:
 
         if len(empty_cells) == 0: return
 
-        tile_index = empty_cells[random.randrange(len(empty_cells))]
+        tile_index = empty_cells[self.rng.randrange(len(empty_cells))]
         mask = 31 << (5 * tile_index)
-        value = random.choices([1, 2], weights=[0.9, 0.1], k=1)[0]
+        value = self.rng.choices([1, 2], weights=[0.9, 0.1], k=1)[0]
 
         self.hash = (self.hash & ~mask) | (value << (5 * tile_index))
     

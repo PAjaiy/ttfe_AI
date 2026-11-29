@@ -5,9 +5,8 @@ import game
 import genetics
 import simple_ai
 
+# NOTE: size from 1x1 to 5x5 works, but pass a 5x5 at your own risk 
 BOARD_SIZE = 4
-
-# NOTE: any size works, but pass a 5x5 or more at your own risk 
 
 def is_float(value):
     try:
@@ -83,7 +82,7 @@ def evaluate_ai(ttfe_ai, iteration_count):
     print("highest tile reached:", highest_tile)
     print("---------------------------------------------------------")
 
-    option = input("do you want to see the best play? (enter Q/q to exit)\n")
+    option = input("Do you want to see the best play? (enter Q/q to exit)\n")
     if option.lower() != "q":
         pygame.init()
 
@@ -111,32 +110,38 @@ def evaluate_ai(ttfe_ai, iteration_count):
 
         pygame.quit()
 
+def initialize_game():
+    board_config = game.BoardConfig(size=BOARD_SIZE)
+    environment = game.GameEnvironment(board_config=board_config)
+    iteration_count = safe_int_input("Enter the iteration count (1 - 500): ", 500)
+
+    return environment, iteration_count
+
 match choice_int:
     case 1:
-        board_config = game.BoardConfig(size=BOARD_SIZE)
-        environment = game.GameEnvironment(board_config=board_config)
-        iteration_count = safe_int_input(f"Enter the iteration count (1 - 500): ", 500)
+        environment, iteration_count = initialize_game()
         ttfe_ai = simple_ai.RandomAI(environment)
-        evaluate_ai(ttfe_ai)
+        evaluate_ai(ttfe_ai, iteration_count)
+    
     case 2:
         w1 = safe_float_input("Enter the weight given for empty space (0.0 - 1.0): ", 0, 1)
         w2 = safe_float_input("Enter the weight given for monotonicity (0.0 - 1.0): ", 0, 1)
         w3 = safe_float_input("Enter the weight given for smoothness (0.0 - 1.0): ", 0, 1)
 
-        board_config = game.BoardConfig(size=BOARD_SIZE)
-        environment = game.GameEnvironment(board_config=board_config)
+        environment, iteration_count = initialize_game()
         ttfe_ai = simple_ai.HeuristicsAI(environment, w1, w2, w3)
-        evaluate_ai(ttfe_ai)
+        evaluate_ai(ttfe_ai, iteration_count)
+    
     case 3:
         w1 = safe_float_input("Enter the weight given for empty space (0.0 - 1.0): ", 0, 1)
         w2 = safe_float_input("Enter the weight given for monotonicity (0.0 - 1.0): ", 0, 1)
         w3 = safe_float_input("Enter the weight given for smoothness (0.0 - 1.0): ", 0, 1)
         depth = safe_int_input("Enter the search depth (1 or 2): ", 2)
 
-        board_config = game.BoardConfig(size=BOARD_SIZE)
-        environment = game.GameEnvironment(board_config=board_config)
+        environment, iteration_count = initialize_game()
         ttfe_ai = simple_ai.ExpectiMaxAI(environment, w1, w2, w3, depth = depth)
-        evaluate_ai(ttfe_ai)
+        evaluate_ai(ttfe_ai, iteration_count)
+    
     case 4:
         population_size = safe_int_input("Enter population size (1 - 1000): ", 1000)
         elites_size = safe_int_input(f"Enter size of the elites (1 - {population_size}): ", population_size)
@@ -155,5 +160,12 @@ match choice_int:
         for _ in range(evolution_count):
             genetic_optim.create_next_generation()
             genetic_optim.analyze_population()
+
+        option = input("Do you want to see the best AI's evaluation? (enter Q/q to skip)\n")
+        if option.lower() != "q":
+            environment, iteration_count = initialize_game()
+            ttfe_ai = simple_ai.HeuristicsAI(environment, *genetic_optim.best_individual)
+            evaluate_ai(ttfe_ai, iteration_count)
+
     case _:
         raise ValueError("Something went wrong with the input.")

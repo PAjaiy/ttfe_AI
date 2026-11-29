@@ -23,12 +23,14 @@ class GeneticOptimizer:
     best_score: int = field(init=False)
     average_score: int = field(init=False)
 
+    seeds: list = field(init=False)
     population: list = field(init=False)
     fitness_census: list = field(init=False)
     board_config: game.BoardConfig = field(init=False)
     environment: game.GameEnvironment = field(init=False)
 
     def __post_init__(self):
+        self.seeds = [10]
         self.board_config = game.BoardConfig(size=self.board_size)
         self.environment = game.GameEnvironment(board_config=self.board_config)
         self.population = self.create_population()
@@ -36,8 +38,14 @@ class GeneticOptimizer:
         
     def create_individual(self):
         individual = ()
-        for i in range(self.parameter_count):
-            individual += (random.random(),)
+        total_priority = 1
+
+        for i in range(self.parameter_count - 1):
+            priority = random.random() * total_priority
+            total_priority -= priority
+            individual += (priority,)
+        individual += (total_priority,)
+
         return individual
 
     def create_population(self):
@@ -57,23 +65,30 @@ class GeneticOptimizer:
     def test_fitness(self, individual, testing_size):
         individual_ai = simple_ai.HeuristicsAI(self.environment, *individual)
         total_score = 0
-        highest_score = 0
+        total_highest_score = 0
 
-        for _ in range(testing_size):
-            current_hash = self.environment.reset()
+        for seed in self.seeds:
+            highest_score = 0
 
-            while True:
-                current_action = individual_ai.choose_action(current_hash)
-                if current_action is None: break
-                current_hash, reward = individual_ai.step(current_action)
-            
-            total_score += self.environment.score
+            for _ in range(testing_size):
+                self.environment.rng.seed(seed)
+                current_hash = self.environment.reset()
 
-            if self.environment.score > highest_score:
-                highest_score = self.environment.score
+                while True:
+                    current_action = individual_ai.choose_action(current_hash)
+                    if current_action is None: break
+                    current_hash, reward = individual_ai.step(current_action)
+                
+                total_score += self.environment.score
+
+                if self.environment.score > highest_score:
+                    highest_score = self.environment.score
+
+            total_highest_score += highest_score
         
-        average_score = total_score / testing_size
-        return (average_score, highest_score)
+        average_score = total_score / (testing_size * len(self.seeds))
+        average_highest_score = total_highest_score / len(self.seeds)
+        return (average_score, average_highest_score)
 
     def create_fitness_census(self):
         fitness_record = {}
@@ -150,7 +165,7 @@ class GeneticOptimizer:
     def analyze_population(self):
         print("-" * 50)
         print(f"RESULTS FOR GENERATION {self.generation}:")
-        print(f"Average score per individual: {self.average_score}")
-        print(f"Best score in generation: {self.best_score}")
-        print(f"Best individual in the generation: {self.best_individual}")
+        print(f"Average score per individual: {round(self.average_score, 2)}")
+        print(f"Best score in generation: {round(self.best_score, 2)}")
+        print(f"Best individual in the generation: {tuple(round(x, 2) for x in self.best_individual)}")
         print("-" * 50)
