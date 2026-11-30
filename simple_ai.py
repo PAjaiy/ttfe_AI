@@ -119,10 +119,12 @@ class ExpectiMaxAI(HeuristicsAI):
     def __init__(self, environment, w1 = 1, w2 = 0.1, w3 = 0.015, w4 = 0.1, depth = 2):
         super().__init__(environment, w1, w2, w3, w4)
         self.depth = depth
-        
+        self.transposition_table = {}
+    
     def chance_node(self, hash, depth):
+        if (hash, depth, "chance") in self.transposition_table: return self.transposition_table[(hash, depth, "chance")]
         if depth == 0: return self.evaluate(hash)
-        
+
         size = self.environment.board_config.size
         empty_coords = []
         
@@ -142,18 +144,24 @@ class ExpectiMaxAI(HeuristicsAI):
             next_hash =  hash | (2 << (5 * empty_coord))
             total += 0.1 * self.max_node(next_hash, depth)
         
-        return total / N
+        result = total / N
+        self.transposition_table[(hash, depth, "chance")] = result
+        return result
 
     def max_node(self, hash, depth):
+        if (hash, depth, "max") in self.transposition_table: return self.transposition_table[(hash, depth, "max")]
         if depth == 0: return self.evaluate(hash)
 
         valid_moves = self.environment.get_valid_moves(hash)
         if not valid_moves: return self.evaluate(hash)
 
-        return max(
+        result = max(
             self.chance_node(new_hash, depth-1)
             for action, new_hash, reward in valid_moves
         )
+
+        self.transposition_table[(hash, depth, "max")] = result
+        return result
 
     def choose_action(self, hash):
         valid_moves = self.environment.get_valid_moves(hash)

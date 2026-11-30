@@ -151,7 +151,7 @@ match choice_int:
         w2 = safe_float_input("Enter the weight given for monotonicity (0.0 - 1.0): ", 0, 1)
         w3 = safe_float_input("Enter the weight given for smoothness (0.0 - 1.0): ", 0, 1)
         w4 = safe_float_input("Enter the weight given for mergeability (0.0 - 1.0): ", 0, 1)
-        depth = safe_int_input("Enter the search depth (1 or 2): ", 2)
+        depth = safe_int_input("Enter the search depth (1 - 3): ", 3)
 
         environment, iteration_count = initialize_game()
         ttfe_ai = simple_ai.ExpectiMaxAI(environment, w1, w2, w3, depth = depth)
