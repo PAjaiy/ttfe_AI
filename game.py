@@ -103,58 +103,70 @@ class Board:
             self.draw_cell(left, top, tile_row, tile_column, tile_color, surface, tile_number)
 
 def get_row(hash, row_index, n):
-    shift = 5 * n * row_index
-    return tuple((hash >> (shift + 5 * col_index)) & 31 for col_index in range(n))
+    row_bits = 5 * n
+    return (hash >> (row_bits * row_index)) & ((1 << row_bits) - 1)
 
 def set_row(hash, row_index, row, n):
     row_shift = 5 * n * row_index
-    row_hash = sum(tile << (5 * col_index) for col_index, tile in enumerate(row))
     mask = ((1 << (5 * n)) - 1) << row_shift
-    return (hash & ~mask) | (row_hash << row_shift)
+    return (hash & ~mask) | (row << row_shift)
 
 def get_column(hash, col_index, n):
-    return tuple((hash >> (5 * (n * row_index + col_index))) & 31 for row_index in range(n))
+    column = 0
+    for row_index in range(n):
+        tile = (hash >> (5 * (n * row_index + col_index))) & 31
+        column |= tile << (5 * row_index)
+    return column
 
 def set_column(hash, col_index, column, n):
-    mask = 0
     column_hash = 0
+    mask = 0
     for row_index in range(n):
-        i = n * row_index + col_index
-        mask |= 31 << (5 * i)
-        column_hash |= column[row_index] << (5 * i)
+        shift = 5 * (n * row_index + col_index)
+        tile = (column >> (5 * row_index)) & 31
+        column_hash |= tile << shift
+        mask |= 31 << shift
     return (hash & ~mask) | column_hash
 
 @lru_cache(maxsize=None)
-def merge(tiles):
-    merged = []
-    score_gained = 0
+def merge(row, n_rem):
+    merged = score_gained = tiles_left = i = 0
 
-    i = 0
-    while i < len(tiles):
-        if i + 1 < len(tiles) and tiles[i] == tiles[i+1]:
-            merged.append(tiles[i]+1)
-            score_gained +=  2**(tiles[i]+1)
+    while i < n_rem:
+        current_tile = (row >> (5 * i)) & 31
+
+        if i + 1 < n_rem and current_tile == (row >> (5 * i + 5)) & 31:
+            merged |= (current_tile + 1) << (5 * tiles_left)
+            score_gained +=  2 ** (current_tile + 1)
             i += 2
+            tiles_left += 1
         else:
-            merged.append(tiles[i])
+            merged |= current_tile << (5 * tiles_left)
             i += 1
+            tiles_left += 1
 
-    return tuple(merged), score_gained
+    return merged, score_gained, tiles_left
 
 @lru_cache(maxsize=None)
-def process_line(line, fill_right):
-    tiles = tuple(x for x in line if x != 0)
+def remove_zeroes(row, n):
+    comp_row = 0
+    comp_len = 0
 
-    new_line, reward = merge(tiles)
-    zero_list = (0,) * (len(line) - len(new_line))
-    new_line = tuple(new_line)
+    for i in range(n):
+        tile = (row >> (5 * i)) & 31
+        if tile != 0:
+            comp_row |= tile << (5 * comp_len)
+            comp_len += 1
 
-    if fill_right:
-        new_line = new_line + zero_list
-    else:
-        new_line = zero_list + new_line
+    return comp_row, comp_len
 
-    return new_line, reward
+@lru_cache(maxsize=None)
+def process_line(row, n, fill_left):
+    comp_row, comp_len = remove_zeroes(row, n)
+    new_row, reward, tiles_left = merge(comp_row, comp_len)
+
+    if fill_left: new_row <<= 5 * (n - tiles_left)
+    return new_row, reward
 
 def move_cached(action, hash, n):
     reward = 0
@@ -163,7 +175,7 @@ def move_cached(action, hash, n):
         case "LEFT" | "RIGHT":
             for i in range(n):
                 current_row = get_row(hash, i, n)
-                new_row, row_reward = process_line(current_row, action == "LEFT")
+                new_row, row_reward = process_line(current_row, n, action == "RIGHT")
 
                 hash = set_row(hash, i, new_row, n)
                 reward += row_reward
@@ -171,7 +183,7 @@ def move_cached(action, hash, n):
         case "UP" | "DOWN":
             for i in range(n):
                 current_column = get_column(hash, i, n)
-                new_column, col_reward = process_line(current_column, action == "UP")
+                new_column, col_reward = process_line(current_column, n, action == "DOWN")
 
                 hash = set_column(hash, i, new_column, n)
                 reward += col_reward

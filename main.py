@@ -5,6 +5,7 @@ import pygame
 import game
 import genetics
 import simple_ai
+import cProfile
 
 # NOTE: size from 1x1 to 5x5 works, but pass a 5x5 at your own risk 
 BOARD_SIZE = 4
@@ -30,7 +31,7 @@ def safe_float_input(message, lower, upper):
             return float(out)
         print("Input either not a floating-point number or is out of range.")
 
-ai_list = ["Random", "Raw Heuristics", "Heuristics + Expectimax", "Heuristics + Genetic Optimization"]
+ai_list = ["Random", "Raw Heuristics", "Expectimax", "Raw Heuristics / Expectimax + Genetic Optimization"]
 
 for i in range(len(ai_list)):
     print(f"{i+1}. {ai_list[i]}")
@@ -52,6 +53,9 @@ def evaluate_ai(ttfe_ai, iteration_count):
 
     start = time.perf_counter()
 
+    profiler = cProfile.Profile()
+    profiler.enable()
+
     for iteration_index in range(iteration_count):
         current_hash = ttfe_ai.environment.reset()
         history = [(current_hash, ttfe_ai.environment.score)]
@@ -63,6 +67,8 @@ def evaluate_ai(ttfe_ai, iteration_count):
             current_hash, reward = ttfe_ai.step(current_action)
             history.append((current_hash, ttfe_ai.environment.score))
             total_moves += 1
+
+            # if total_moves % 100 == 0: print(total_moves)
         
         total_score += ttfe_ai.environment.score
 
@@ -78,6 +84,9 @@ def evaluate_ai(ttfe_ai, iteration_count):
         if highest_tile >= 4096: reached_4096 += 1
 
         print(f"iteration {iteration_index+1} done!")
+
+    profiler.disable()
+    profiler.print_stats(sort="cumulative")
 
     end = time.perf_counter()
 
@@ -152,9 +161,10 @@ match choice_int:
         w3 = safe_float_input("Enter the weight given for smoothness (0.0 - 1.0): ", 0, 1)
         w4 = safe_float_input("Enter the weight given for mergeability (0.0 - 1.0): ", 0, 1)
         depth = safe_int_input("Enter the search depth (1 - 3): ", 3)
+        beam_width = safe_int_input("Enter beam width (1 - 4): ", 4)
 
         environment, iteration_count = initialize_game()
-        ttfe_ai = simple_ai.ExpectiMaxAI(environment, w1, w2, w3, depth = depth)
+        ttfe_ai = simple_ai.ExpectiMaxAI(environment, w1, w2, w3, depth = depth, beam_width = beam_width)
 
         evaluate_ai(ttfe_ai, iteration_count)
     
@@ -191,11 +201,19 @@ match choice_int:
             plt.grid(True)
             plt.tight_layout()
             plt.show()
-                
-        option = input("Do you want to see the best AI's evaluation? (enter Q/q to skip)\n")
+
+        option = input("Do you want to evaluate the best AI? (enter Q/q to skip)\n")
         if option.lower() != "q":
             environment, iteration_count = initialize_game()
-            ttfe_ai = simple_ai.HeuristicsAI(environment, *genetic_optim.best_individual)
+
+            option = input("Do you want to enable depth-searching (Expectimax)? (enter Q/q to skip)\n")
+            if option.lower() != "q":
+                depth = safe_int_input("Enter the search depth (1 - 3): ", 3)
+                beam_width = safe_int_input("Enter beam width (1 - 4): ", 4)
+                ttfe_ai = simple_ai.ExpectiMaxAI(environment, *genetic_optim.best_individual, depth = depth, beam_width = beam_width)
+            else:
+                ttfe_ai = simple_ai.HeuristicsAI(environment, *genetic_optim.best_individual)
+            
             evaluate_ai(ttfe_ai, iteration_count)
 
     case _:

@@ -116,13 +116,17 @@ class HeuristicsAI:
         return self.environment.get_state(), reward
     
 class ExpectiMaxAI(HeuristicsAI):
-    def __init__(self, environment, w1 = 1, w2 = 0.1, w3 = 0.015, w4 = 0.1, depth = 2):
+    def __init__(self, environment, w1 = 1, w2 = 0.1, w3 = 0.015, w4 = 0.1, depth = 2, beam_width = 4):
         super().__init__(environment, w1, w2, w3, w4)
         self.depth = depth
+        self.beam_width = beam_width
+        self.hits = 0
         self.transposition_table = {}
     
     def chance_node(self, hash, depth):
-        if (hash, depth, "chance") in self.transposition_table: return self.transposition_table[(hash, depth, "chance")]
+        if (hash, depth, "chance") in self.transposition_table:
+            self.hits += 1
+            return self.transposition_table[(hash, depth, "chance")]
         if depth == 0: return self.evaluate(hash)
 
         size = self.environment.board_config.size
@@ -149,15 +153,20 @@ class ExpectiMaxAI(HeuristicsAI):
         return result
 
     def max_node(self, hash, depth):
-        if (hash, depth, "max") in self.transposition_table: return self.transposition_table[(hash, depth, "max")]
+        if (hash, depth, "max") in self.transposition_table:
+            self.hits += 1
+            return self.transposition_table[(hash, depth, "max")]
         if depth == 0: return self.evaluate(hash)
 
         valid_moves = self.environment.get_valid_moves(hash)
         if not valid_moves: return self.evaluate(hash)
 
+        beam_hashes = [(new_hash, self.evaluate(new_hash)) for action, new_hash, reward in valid_moves]
+        beam_hashes.sort(key = lambda x: x[1])
+
         result = max(
-            self.chance_node(new_hash, depth-1)
-            for action, new_hash, reward in valid_moves
+            self.chance_node(beam_hash, depth-1)
+            for beam_hash, hash_score in beam_hashes[-self.beam_width:]
         )
 
         self.transposition_table[(hash, depth, "max")] = result
