@@ -1,4 +1,5 @@
 from functools import lru_cache
+import game
 import random
 
 class RandomAI:
@@ -28,68 +29,56 @@ class HeuristicsAI:
         self.w4 = w4
 
     @lru_cache(maxsize=100000)
-    def calculate_penalties(self, hash):
+    def calculate_parameter(self, row):
+        asc = 0
+        desc = 0
+        smooth = 0
+        merge = 0
+        empty = 0
+
+        for i in range(self.environment.board_config.size - 1):
+            a = (row >> (5 * i)) & 31
+            b = (row >> (5 * (i + 1))) & 31
+
+            if a > b: asc += a - b
+            else: desc += b - a
+
+            if a and b:
+                smooth -= abs(a - b)
+                if a == b: merge += a
+
+            if b == 0: empty += 1
+
+        if row & 31 == 0:
+            empty += 1
+
+        return -min(asc, desc), smooth, merge, empty
+
+    def calculate_parameters(self, hash):
         size = self.environment.board_config.size
+
+        empty_cells = 0
         monotonic_penalty = 0
         smooth_penalty = 0
         merge_penalty = 0
 
         for i in range(size):
-            row_asc = 0
-            row_desc = 0
-            col_asc = 0
-            col_desc = 0
+            row = game.get_row(hash, i, size)
+            column = game.get_column(hash, i, size)
 
-            last_row_num = -1
-            last_col_num = -1
+            mono_row, smoo_row, merg_row, empt_row = self.calculate_parameter(row)
+            mono_col, smoo_col, merg_col, _ = self.calculate_parameter(column)
 
-            for j in range(size):
-                row_index = size * i + j
-                col_index = size * j + i
+            empty_cells += empt_row
+            monotonic_penalty += mono_row + mono_col
+            smooth_penalty += smoo_row + smoo_col
+            merge_penalty += merg_row + merg_col
 
-                row_num = (hash >> (5 * row_index)) & 31
-                col_num = (hash >> (5 * col_index)) & 31
-
-                if last_row_num != -1:
-                    
-                    if last_row_num > row_num:
-                        row_asc += last_row_num - row_num
-                    else:
-                        row_desc += row_num - last_row_num
-
-                    if last_row_num != 0 and row_num != 0:
-                        smooth_penalty -= abs(last_row_num - row_num)
-                        if last_row_num == row_num: merge_penalty += row_num
-                
-                if last_col_num != -1:
-                    
-                    if last_col_num > col_num:
-                        col_asc += last_col_num - col_num
-                    else:
-                        col_desc += col_num - last_col_num
-
-                    if last_col_num != 0 and col_num != 0:
-                        smooth_penalty -= abs(last_col_num - col_num)
-                        if last_col_num == col_num: merge_penalty += col_num
-
-                last_row_num = row_num
-                last_col_num = col_num
-            
-            monotonic_penalty -= min(row_asc, row_desc)
-            monotonic_penalty -= min(col_asc, col_desc)
-
-        return monotonic_penalty, smooth_penalty, merge_penalty
+        return empty_cells, monotonic_penalty, smooth_penalty, merge_penalty
 
     def evaluate(self, hash):
         size = self.environment.board_config.size
-        empty_count = 0
-        
-        for i in range(size ** 2):
-            tile = (hash >> (5 * i)) & 31
-            if tile == 0: empty_count += 1
-        
-        p1 = empty_count
-        p2, p3, p4 = self.calculate_penalties(hash)
+        p1, p2, p3, p4 = self.calculate_parameters(hash)
         return p1 * self.w1 + p2 * self.w2 + p3 * self.w3 + p4 * self.w4
 
     def choose_action(self, hash):

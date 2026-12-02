@@ -31,6 +31,14 @@ TEXT_COLORS = {
     2048: (249, 246, 242)
 }
 
+COLUMN_SHIFTS = {
+    n: [
+        [5 * (n * row + col) for row in range(n)]
+        for col in range(n)
+    ]
+    for n in (1, 2, 3, 4, 5)
+}
+
 @dataclass(frozen=True)
 class ScreenConfig:
     width: int = 600
@@ -113,16 +121,15 @@ def set_row(hash, row_index, row, n):
 
 def get_column(hash, col_index, n):
     column = 0
-    for row_index in range(n):
-        tile = (hash >> (5 * (n * row_index + col_index))) & 31
+    for row_index, shift in enumerate(COLUMN_SHIFTS[n][col_index]):
+        tile = (hash >> shift) & 31
         column |= tile << (5 * row_index)
     return column
 
 def set_column(hash, col_index, column, n):
     column_hash = 0
     mask = 0
-    for row_index in range(n):
-        shift = 5 * (n * row_index + col_index)
+    for row_index, shift in enumerate(COLUMN_SHIFTS[n][col_index]):
         tile = (column >> (5 * row_index)) & 31
         column_hash |= tile << shift
         mask |= 31 << shift
@@ -167,40 +174,6 @@ def process_line(row, n, fill_left):
 
     if fill_left: new_row <<= 5 * (n - tiles_left)
     return new_row, reward
-
-def move_cached(action, hash, n):
-    reward = 0
-    
-    match action:
-        case "LEFT" | "RIGHT":
-            for i in range(n):
-                current_row = get_row(hash, i, n)
-                new_row, row_reward = process_line(current_row, n, action == "RIGHT")
-
-                hash = set_row(hash, i, new_row, n)
-                reward += row_reward
-        
-        case "UP" | "DOWN":
-            for i in range(n):
-                current_column = get_column(hash, i, n)
-                new_column, col_reward = process_line(current_column, n, action == "DOWN")
-
-                hash = set_column(hash, i, new_column, n)
-                reward += col_reward
-
-    return hash, reward
-
-def get_valid_moves_cached(hash, n):
-    actions = ("LEFT", "RIGHT", "UP", "DOWN")
-    valid_moves = []
-
-    for action in actions:
-        new_hash, reward = move_cached(action, hash, n)
-
-        if new_hash != hash:
-            valid_moves.append((action, new_hash, reward))
-
-    return tuple(valid_moves)
     
 @dataclass
 class GameEnvironment:
@@ -272,11 +245,41 @@ class GameEnvironment:
         return grid
 
     def get_valid_moves(self, hash):
-        return get_valid_moves_cached(hash, self.board_config.size)
-    
+        n = self.board_config.size
+        actions = ("LEFT", "RIGHT", "UP", "DOWN")
+        valid_moves = []
+
+        for action in actions:
+            new_hash, reward = self.move(action, hash)
+
+            if new_hash != hash:
+                valid_moves.append((action, new_hash, reward))
+
+        return tuple(valid_moves)
+
     def move(self, action, hash):
-        return move_cached(action, hash, self.board_config.size)
-    
+        reward = 0
+        n = self.board_config.size
+
+        match action:
+            case "LEFT" | "RIGHT":
+                for i in range(n):
+                    current_row = get_row(hash, i, n)
+                    new_row, row_reward = process_line(current_row, n, action == "RIGHT")
+
+                    if new_row != current_row: hash = set_row(hash, i, new_row, n)
+                    reward += row_reward
+            
+            case "UP" | "DOWN":
+                for i in range(n):
+                    current_column = get_column(hash, i, n)
+                    new_column, col_reward = process_line(current_column, n, action == "DOWN")
+
+                    if new_column != current_column: hash = set_column(hash, i, new_column, n)
+                    reward += col_reward
+
+        return hash, reward
+
     def is_game_over(self, hash):
         n = self.board_config.size
         for i in range(n ** 2):
