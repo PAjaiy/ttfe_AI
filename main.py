@@ -139,6 +139,14 @@ def initialize_game():
 
     return environment, iteration_count
 
+def accept_weights():
+    w1 = safe_float_input("Enter the weight given for empty space (0.0 - 1.0): ", 0, 1)
+    w2 = safe_float_input("Enter the weight given for monotonicity (0.0 - 1.0): ", 0, 1)
+    w3 = safe_float_input("Enter the weight given for mergeability (0.0 - 1.0): ", 0, 1)
+    w4 = safe_float_input("Enter the weight given for cornering the largest tile (0.0 - 1.0): ", 0, 1)
+
+    return (w1, w2, w3, w4)
+
 match choice_int:
     case 1:
         environment, iteration_count = initialize_game()
@@ -146,25 +154,18 @@ match choice_int:
         evaluate_ai(ttfe_ai, iteration_count)
     
     case 2:
-        w1 = safe_float_input("Enter the weight given for empty space (0.0 - 1.0): ", 0, 1)
-        w2 = safe_float_input("Enter the weight given for monotonicity (0.0 - 1.0): ", 0, 1)
-        w3 = safe_float_input("Enter the weight given for smoothness (0.0 - 1.0): ", 0, 1)
-        w4 = safe_float_input("Enter the weight given for mergeability (0.0 - 1.0): ", 0, 1)
-
+        individual = accept_weights()
         environment, iteration_count = initialize_game()
-        ttfe_ai = simple_ai.HeuristicsAI(environment, w1, w2, w3)
+        ttfe_ai = simple_ai.HeuristicsAI(environment, *individual)
         evaluate_ai(ttfe_ai, iteration_count)
     
     case 3:
-        w1 = safe_float_input("Enter the weight given for empty space (0.0 - 1.0): ", 0, 1)
-        w2 = safe_float_input("Enter the weight given for monotonicity (0.0 - 1.0): ", 0, 1)
-        w3 = safe_float_input("Enter the weight given for smoothness (0.0 - 1.0): ", 0, 1)
-        w4 = safe_float_input("Enter the weight given for mergeability (0.0 - 1.0): ", 0, 1)
+        individual = accept_weights()
         depth = safe_int_input("Enter the search depth (1 - 3): ", 3)
         beam_width = safe_int_input("Enter beam width (1 - 4): ", 4)
 
         environment, iteration_count = initialize_game()
-        ttfe_ai = simple_ai.ExpectiMaxAI(environment, w1, w2, w3, depth = depth, beam_width = beam_width)
+        ttfe_ai = simple_ai.ExpectiMaxAI(environment, *individual, depth = depth, beam_width = beam_width)
 
         evaluate_ai(ttfe_ai, iteration_count)
     
@@ -175,11 +176,21 @@ match choice_int:
         census_iteration_count = safe_int_input("Enter number of iterations taken in each census (1 - 500): ", 500)
         evolution_count = safe_int_input("Enter number of evolutions (1 - 100): ", 100)
 
+        population = []
+        option = input("Do you want to pre-input weights? (enter Q/q to skip)\n")
+        if option.lower() != "q":
+            ind_count = safe_int_input(f"Enter number of individuals: (1 - {population_size})", population_size)
+            for i in range(ind_count):
+                print(f"Individual {i+1}:")
+                individual = accept_weights()
+                population.append(individual)
+                
         genetic_optim = genetics.GeneticOptimizer(
             population_size = population_size,
             elites_size = elites_size,
             tournament_size = tournament_size,
-            census_iteration_count = census_iteration_count
+            census_iteration_count = census_iteration_count,
+            population = population
         )
         genetic_optim.analyze_population()
 

@@ -121,18 +121,19 @@ def set_row(hash, row_index, row, n):
 
 def get_column(hash, col_index, n):
     column = 0
-    for row_index, shift in enumerate(COLUMN_SHIFTS[n][col_index]):
-        tile = (hash >> shift) & 31
-        column |= tile << (5 * row_index)
+    shifts = COLUMN_SHIFTS[n][col_index]
+    for row_index in range(n):
+        column |= ((hash >> shifts[row_index]) & 31) << (5 * row_index)
     return column
 
 def set_column(hash, col_index, column, n):
     column_hash = 0
     mask = 0
-    for row_index, shift in enumerate(COLUMN_SHIFTS[n][col_index]):
+    shifts = COLUMN_SHIFTS[n][col_index]
+    for row_index in range(n):
         tile = (column >> (5 * row_index)) & 31
-        column_hash |= tile << shift
-        mask |= 31 << shift
+        column_hash |= tile << shifts[row_index]
+        mask |= 31 << shifts[row_index]
     return (hash & ~mask) | column_hash
 
 @lru_cache(maxsize=None)

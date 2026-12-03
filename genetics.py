@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+import numpy as np
 import random
 import game
 import simple_ai
@@ -14,7 +15,7 @@ class GeneticOptimizer:
     elites_size: int = 2
     tournament_size: int = 3
 
-    census_iteration_count: int = 5
+    census_iteration_count: int = 4
 
     mutation_chance: float = 0.2
     max_mutation: float = 0.1
@@ -26,8 +27,8 @@ class GeneticOptimizer:
     best_scores: list = field(init=False)
     average_scores: list = field(init=False)
 
+    population: list
     seeds: list = field(init=False)
-    population: list = field(init=False)
     fitness_census: list = field(init=False)
     board_config: game.BoardConfig = field(init=False)
     environment: game.GameEnvironment = field(init=False)
@@ -38,26 +39,16 @@ class GeneticOptimizer:
         self.average_scores = []
         self.board_config = game.BoardConfig(size=self.board_size)
         self.environment = game.GameEnvironment(board_config=self.board_config)
-        self.population = self.create_population()
+        self.create_population()
         self.update_stats()
         
     def create_individual(self):
-        individual = ()
-        total_priority = 1
-
-        for i in range(self.parameter_count - 1):
-            priority = random.random() * total_priority
-            total_priority -= priority
-            individual += (priority,)
-        individual += (total_priority,)
-
-        return individual
+        return tuple(float(i) for i in np.random.dirichlet([1, 1, 1, 1]))
 
     def create_population(self):
-        population = []
-        for _ in range(self.population_size):
-            population.append(self.create_individual())
-        return population
+        remaining_spots = self.population_size - len(self.population)
+        for _ in range(remaining_spots):
+            self.population.append(self.create_individual())
 
     def update_stats(self):
         self.fitness_census = self.create_fitness_census()

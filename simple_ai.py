@@ -21,7 +21,7 @@ class RandomAI:
         return self.environment.get_state(), reward
 
 class HeuristicsAI:
-    def __init__(self, environment, w1 = 1, w2 = 0.1, w3 = 0.015, w4 = 0.1):
+    def __init__(self, environment, w1 = 1, w2 = 0, w3 = 0, w4 = 0):
         self.environment = environment
         self.w1 = w1
         self.w2 = w2
@@ -32,7 +32,6 @@ class HeuristicsAI:
     def calculate_parameter(self, row):
         asc = 0
         desc = 0
-        smooth = 0
         merge = 0
         empty = 0
 
@@ -44,7 +43,6 @@ class HeuristicsAI:
             else: desc += b - a
 
             if a and b:
-                smooth -= abs(a - b)
                 if a == b: merge += a
 
             if b == 0: empty += 1
@@ -52,33 +50,53 @@ class HeuristicsAI:
         if row & 31 == 0:
             empty += 1
 
-        return -min(asc, desc), smooth, merge, empty
+        return -min(asc, desc), merge, empty
 
     def calculate_parameters(self, hash):
         size = self.environment.board_config.size
 
         empty_cells = 0
         monotonic_penalty = 0
-        smooth_penalty = 0
         merge_penalty = 0
 
         for i in range(size):
             row = game.get_row(hash, i, size)
             column = game.get_column(hash, i, size)
 
-            mono_row, smoo_row, merg_row, empt_row = self.calculate_parameter(row)
-            mono_col, smoo_col, merg_col, _ = self.calculate_parameter(column)
+            mono_row, merg_row, empt_row = self.calculate_parameter(row)
+            mono_col, merg_col, _ = self.calculate_parameter(column)
 
             empty_cells += empt_row
             monotonic_penalty += mono_row + mono_col
-            smooth_penalty += smoo_row + smoo_col
             merge_penalty += merg_row + merg_col
 
-        return empty_cells, monotonic_penalty, smooth_penalty, merge_penalty
+        return empty_cells, monotonic_penalty, merge_penalty
+
+    def corner_penalty(self, hash):
+        n = self.environment.board_config.size
+
+        largest = -1
+        largest_position = None
+
+        for i in range(n * n):
+            tile = (hash >> (5 * i)) & 31
+
+            if tile > largest:
+                largest = tile
+                largest_position = i
+
+        row, col = divmod(largest_position, n)
+
+        return -min(
+            row + col,
+            row + (n - 1 - col),
+            (n - 1 - row) + col,
+            (n - 1 - row) + (n - 1 - col)
+        )
 
     def evaluate(self, hash):
-        size = self.environment.board_config.size
-        p1, p2, p3, p4 = self.calculate_parameters(hash)
+        p1, p2, p3 = self.calculate_parameters(hash)
+        p4 = self.corner_penalty(hash)
         return p1 * self.w1 + p2 * self.w2 + p3 * self.w3 + p4 * self.w4
 
     def choose_action(self, hash):
@@ -105,7 +123,7 @@ class HeuristicsAI:
         return self.environment.get_state(), reward
     
 class ExpectiMaxAI(HeuristicsAI):
-    def __init__(self, environment, w1 = 1, w2 = 0.1, w3 = 0.015, w4 = 0.1, depth = 2, beam_width = 4):
+    def __init__(self, environment, w1 = 1, w2 = 0, w3 = 0, w4 = 0, depth = 2, beam_width = 4):
         super().__init__(environment, w1, w2, w3, w4)
         self.depth = depth
         self.beam_width = beam_width
