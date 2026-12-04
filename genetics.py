@@ -9,16 +9,16 @@ class GeneticOptimizer:
     board_size: int = 4
 
     generation: int = 1
-    parameter_count: int = 4
+    parameter_count: int = 5
 
     population_size: int = 30
     elites_size: int = 2
+    immigrants_size: int = 5
     tournament_size: int = 3
 
     census_iteration_count: int = 4
 
-    mutation_chance: float = 0.2
-    max_mutation: float = 0.1
+    mutation_chance: float = 0.4
 
     best_individual: tuple = field(init=False)
     best_score: int = field(init=False)
@@ -27,14 +27,14 @@ class GeneticOptimizer:
     best_scores: list = field(init=False)
     average_scores: list = field(init=False)
 
-    population: list
+    population: list[tuple[float, float, float, float, float]] = field(default_factory=list)
     seeds: list = field(init=False)
-    fitness_census: list = field(init=False)
+    fitness_census: dict = field(init=False)
     board_config: game.BoardConfig = field(init=False)
     environment: game.GameEnvironment = field(init=False)
 
     def __post_init__(self):
-        self.seeds = [10]
+        self.seeds = [10 * (i+1) for i in range(self.census_iteration_count)]
         self.best_scores = []
         self.average_scores = []
         self.board_config = game.BoardConfig(size=self.board_size)
@@ -43,7 +43,7 @@ class GeneticOptimizer:
         self.update_stats()
         
     def create_individual(self):
-        return tuple(float(i) for i in np.random.dirichlet([1, 1, 1, 1]))
+        return tuple(float(i) for i in np.random.dirichlet([1, 1, 1, 1, 1]))
 
     def create_population(self):
         remaining_spots = self.population_size - len(self.population)
@@ -61,33 +61,27 @@ class GeneticOptimizer:
         self.best_scores.append(self.best_score)
         self.average_scores.append(self.average_score)
 
-    def test_fitness(self, individual, testing_size):
+    def test_fitness(self, individual):
         individual_ai = simple_ai.HeuristicsAI(self.environment, *individual)
         total_score = 0
-        total_highest_score = 0
+        highest_score = 0
 
         for seed in self.seeds:
-            highest_score = 0
+            self.environment.rng.seed(seed)
+            current_hash = self.environment.reset()
 
-            for _ in range(testing_size):
-                self.environment.rng.seed(seed)
-                current_hash = self.environment.reset()
+            while True:
+                current_action = individual_ai.choose_action(current_hash)
+                if current_action is None: break
+                current_hash, reward = individual_ai.step(current_action)
+            
+            total_score += self.environment.score
 
-                while True:
-                    current_action = individual_ai.choose_action(current_hash)
-                    if current_action is None: break
-                    current_hash, reward = individual_ai.step(current_action)
-                
-                total_score += self.environment.score
-
-                if self.environment.score > highest_score:
-                    highest_score = self.environment.score
-
-            total_highest_score += highest_score
+            if self.environment.score > highest_score:
+                highest_score = self.environment.score
         
-        average_score = total_score / (testing_size * len(self.seeds))
-        average_highest_score = total_highest_score / len(self.seeds)
-        return (average_score, average_highest_score)
+        average_score = total_score / self.census_iteration_count
+        return (average_score, highest_score)
 
     def create_fitness_census(self):
         fitness_record = {}
@@ -102,7 +96,7 @@ class GeneticOptimizer:
         print(f"/{"-" * total_loading_marks}\\\n|", end = "")
 
         for individual in self.population:
-            record = self.test_fitness(individual, self.census_iteration_count)
+            record = self.test_fitness(individual)
 
             total_score += record[0]
 
@@ -151,29 +145,24 @@ class GeneticOptimizer:
         return self.mutate_child(child)
     
     def mutate_child(self, child):
-        mutated_child = ()
-        mutated_sum = 0
-        
-        for i in range(self.parameter_count):
-            if random.random() < self.mutation_chance:
-                mutation_scale = (2 * random.random() - 1) * self.max_mutation
+        if random.random() >= self.mutation_chance:
+            return child
+    
+        random_individual = np.random.dirichlet([1, 1, 1, 1, 1])
+        mutation_strength = random.uniform(0.1, 0.3)
 
-                mutated_parameter = child[i] + mutation_scale
-                mutated_parameter = max(0, min(1, mutated_parameter))
-            else:
-                mutated_parameter = child[i]
-
-            mutated_sum += mutated_parameter
-            mutated_child += (mutated_parameter,)
-        
-        return tuple(x / mutated_sum for x in mutated_child)
+        mutated = ((1 - mutation_strength) * np.array(child) + mutation_strength * random_individual)
+        return tuple(float(x) for x in mutated)
 
     def create_next_generation(self):
         new_population = self.population[-self.elites_size:].copy()
 
-        for _ in range(self.population_size - self.elites_size):
-            new_population.append(self.create_child())
+        for _ in range(self.immigrants_size):
+            new_population.append(self.create_individual())
 
+        for _ in range(self.population_size - self.elites_size - self.immigrants_size):
+            new_population.append(self.create_child())
+        
         self.population = new_population
         self.update_stats()
 
@@ -184,5 +173,8 @@ class GeneticOptimizer:
         print(f"RESULTS FOR GENERATION {self.generation}:")
         print(f"Average score per individual: {round(self.average_score, 2)}")
         print(f"Best score in generation: {round(self.best_score, 2)}")
-        print(f"Best individual in the generation: {tuple(round(x, 2) for x in self.best_individual)}")
+        print(f"Best individual in the generation: {tuple(round(x, 5) for x in self.best_individual)}")
         print("-" * 50)
+
+        with open("C:/Users/HP/Downloads/stats.txt", "w") as f:
+            f.write("\n".join([str(ind) for ind in self.population]))

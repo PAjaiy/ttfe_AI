@@ -17,10 +17,10 @@ def is_float(value):
     except ValueError:
         return False
 
-def safe_int_input(message, length):
+def safe_int_input(message, upper, lower = 1):
     while True:
         out = input(message)
-        if out.isdigit() and 1 <= int(out) <= length:
+        if out.isdigit() and lower <= int(out) <= upper:
             return int(out)
         print("Input either not an integer or is out of range.")
         
@@ -68,20 +68,21 @@ def evaluate_ai(ttfe_ai, iteration_count):
             history.append((current_hash, ttfe_ai.environment.score))
             total_moves += 1
 
-            # if total_moves % 100 == 0: print(total_moves)
+            if total_moves % 100 == 0: print(total_moves)
         
         total_score += ttfe_ai.environment.score
 
         if ttfe_ai.environment.score > highest_score:
             highest_score = ttfe_ai.environment.score
             best_history = history.copy()
-        
-        total_highest_tile += 1 << ttfe_ai.environment.get_highest_tile()
-        highest_tile = max(highest_tile, 1 << ttfe_ai.environment.get_highest_tile())
 
-        if highest_tile >= 1024: reached_1024 += 1
-        if highest_tile >= 2048: reached_2048 += 1
-        if highest_tile >= 4096: reached_4096 += 1
+        current_highest_tile = 1 << ttfe_ai.environment.get_highest_tile()
+        total_highest_tile += current_highest_tile
+        highest_tile = max(highest_tile, current_highest_tile)
+
+        if current_highest_tile >= 1024: reached_1024 += 1
+        if current_highest_tile >= 2048: reached_2048 += 1
+        if current_highest_tile >= 4096: reached_4096 += 1
 
         print(f"iteration {iteration_index+1} done!")
 
@@ -142,10 +143,11 @@ def initialize_game():
 def accept_weights():
     w1 = safe_float_input("Enter the weight given for empty space (0.0 - 1.0): ", 0, 1)
     w2 = safe_float_input("Enter the weight given for monotonicity (0.0 - 1.0): ", 0, 1)
-    w3 = safe_float_input("Enter the weight given for mergeability (0.0 - 1.0): ", 0, 1)
-    w4 = safe_float_input("Enter the weight given for cornering the largest tile (0.0 - 1.0): ", 0, 1)
+    w3 = safe_float_input("Enter the weight given for smoothness (0.0 - 1.0): ", 0, 1)
+    w4 = safe_float_input("Enter the weight given for mergeability (0.0 - 1.0): ", 0, 1)
+    w5 = safe_float_input("Enter the weight given for cornering the largest tile (0.0 - 1.0): ", 0, 1)
 
-    return (w1, w2, w3, w4)
+    return (w1, w2, w3, w4, w5)
 
 match choice_int:
     case 1:
@@ -170,8 +172,9 @@ match choice_int:
         evaluate_ai(ttfe_ai, iteration_count)
     
     case 4:
-        population_size = safe_int_input("Enter population size (1 - 1000): ", 1000)
-        elites_size = safe_int_input(f"Enter size of the elites (1 - {population_size}): ", population_size)
+        population_size = safe_int_input("Enter population size (3 - 1000): ", 1000, 3)
+        elites_size = safe_int_input(f"Enter size of the elites (1 - {population_size - 1}): ", population_size - 1)
+        immigrants_size = safe_int_input(f"Enter size of the immigrants (1 - {population_size - elites_size - 1}): ", population_size - elites_size - 1)
         tournament_size = safe_int_input(f"Enter size of each tournament (1 - {population_size}): ", population_size)
         census_iteration_count = safe_int_input("Enter number of iterations taken in each census (1 - 500): ", 500)
         evolution_count = safe_int_input("Enter number of evolutions (1 - 100): ", 100)
@@ -179,15 +182,31 @@ match choice_int:
         population = []
         option = input("Do you want to pre-input weights? (enter Q/q to skip)\n")
         if option.lower() != "q":
-            ind_count = safe_int_input(f"Enter number of individuals: (1 - {population_size})", population_size)
-            for i in range(ind_count):
-                print(f"Individual {i+1}:")
-                individual = accept_weights()
-                population.append(individual)
+            option = input("Do you want to load from 'stats.txt'? (enter Q/q to skip)\n")
+            if option.lower() == "q":
+                ind_count = safe_int_input(f"Enter number of individuals (1 - {population_size}): ", population_size)
+                for i in range(ind_count):
+                    print(f"Individual {i+1}:")
+                    individual = accept_weights()
+                    population.append(individual)
+            else:
+                try:
+                    ind_count = safe_int_input(f"Enter number of individuals (1 - {population_size}): ", population_size)
+                    with open("C:/Users/HP/Downloads/stats.txt", "r") as f:
+                        for line in f.readlines():
+                            individual = ()
+                            clean_line = line.strip("\n()").split(",")
+                            for param in clean_line:
+                                individual += (float(param.strip()),)
+                            population.append(individual)
+                    population = population[-ind_count:]
+                except FileNotFoundError:
+                    raise FileNotFoundError("No file found named 'stats.txt'.")
                 
         genetic_optim = genetics.GeneticOptimizer(
             population_size = population_size,
             elites_size = elites_size,
+            immigrants_size = immigrants_size,
             tournament_size = tournament_size,
             census_iteration_count = census_iteration_count,
             population = population
